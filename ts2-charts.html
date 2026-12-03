@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TS² in charts: three projections, two stereographic charts, SO(2) reduction</title>
+<style>
+  :root { --blue:#1d4ed8; --red:#dc2626; --ux:#d97706; --uy:#059669; --uz:#7c3aed; --un:#0891b2; --us:#a16207; }
+  body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; margin: 14px; color:#222; background:#fafafa; }
+  h1 { font-size: 1.15em; margin: 0 0 4px; }
+  p.lead { margin: 0 0 10px; font-size: .9em; color:#444; max-width: 1200px; }
+  .grid { display: grid; grid-template-columns: minmax(420px, 1.2fr) minmax(290px, 1fr) minmax(290px, 1fr); gap: 14px; align-items: start; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px; }
+  .card h2 { font-size: 1em; margin: 0 0 6px; }
+  .ctrl { display: grid; grid-template-columns: 90px 1fr 64px; align-items: center; gap: 4px 8px; font-size: .9em; }
+  .ctrl input[type=range] { width: 100%; }
+  .ctrl output { font-family: ui-monospace, Menlo, monospace; text-align: right; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: .88em; align-items: center; }
+  .row label { white-space: nowrap; }
+  button { font-size: .85em; padding: 2px 8px; }
+  canvas { display: block; background: #fff; }
+  #view { width: 100%; max-width: 560px; aspect-ratio: 1; cursor: grab; border-radius: 6px; }
+  .panel { border-left: 4px solid #999; padding: 4px 0 6px 8px; margin-bottom: 10px; }
+  .panel h3 { font-size: .92em; margin: 0 0 3px; }
+  .panel canvas { width: 230px; height: 230px; border: 1px solid #eee; border-radius: 4px; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: .78em; white-space: pre; line-height: 1.35; margin-top: 3px; }
+  .so2 { background: #eef6ff; }
+  .note { font-size: .8em; color:#555; margin-top: 4px; }
+  .bad { color: #b91c1c; }
+  .key span { display:inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+</style>
+</head>
+<body>
+<h1>The tangent bundle TS²: two atlases and the reduction of the structure group to SO(2)</h1>
+<p class="lead">
+A point of TS² is a pair (n, v) with |n| = 1 and n·v = 0. The rotation R = R<sub>z</sub>(α) R<sub>y</sub>(β) R<sub>z</sub>(γ) sets n = R ẑ and v = ℓ R x̂:
+α, β are the azimuth and polar angle of the base point, γ turns the vector in the tangent plane, ℓ is its length.
+So v = ℓ(cos γ ∂<sub>β</sub>n + sin γ ∂<sub>α</sub>n/sin β) is given in the moving frame of the base point: changing α or β carries v along with n
+(α turns n and v together about the z-axis, which leaves v<sub>z</sub> unchanged; at γ = 90° and α = 0, v = ℓŷ for every β).
+The charts themselves are fixed in space, as in the text.
+Middle column: the charts U<sub>k</sub> = {n<sub>k</sub> ≠ 0}, keeping two of the three components of v.
+Right column: the stereographic charts U<sub>N</sub> = S² \ {S}, U<sub>S</sub> = S² \ {N}, with fibre coordinate w = dζ(v).
+Each chart panel is the fibre ℝ² of that chart over n (n itself is listed under the panel): the fibre coordinates of v are the red arrow;
+dashed, the image of all tangent vectors of length ℓ at n (an ellipse unless the frame is orthonormal), against the grey circle of radius ℓ.
+With the SO(2) box ticked, every chart is gauge-transformed to an oriented orthonormal frame (e₁, e₂ = n × e₁);
+the fibre coordinates become (v·e₁, v·e₂), the dashed curves become circles of radius ℓ, and all transition functions become rotations.
+Drag the 3D view to turn it. See the lecture notes, G-bundles, “Example: local trivialisations of TS²”.
+</p>
+
+<div class="grid">
+  <!-- 3D view and controls -->
+  <div class="card" id="leftcard">
+    <h2>S² with the tangent plane at n</h2>
+    <canvas id="view" width="560" height="560"></canvas>
+    <div class="ctrl" style="margin-top:8px">
+      <label for="alpha">α (azimuth)</label><input type="range" id="alpha" min="0" max="360" step="0.5" value="35"><output id="alphaO"></output>
+      <label for="beta">β (polar)</label><input type="range" id="beta" min="0" max="180" step="0.5" value="55"><output id="betaO"></output>
+      <label for="gamma">γ (in plane)</label><input type="range" id="gamma" min="0" max="360" step="0.5" value="20"><output id="gammaO"></output>
+      <label for="len">ℓ = |v|</label><input type="range" id="len" min="0" max="1.5" step="0.01" value="0.8"><output id="lenO"></output>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="so2"> <b>SO(2) reduction</b> (orthonormal oriented frames)</label>
+    </div>
+    <div class="row">
+      <button id="playA">▶ α: go around</button>
+      <button id="playG">▶ γ: turn v</button>
+      <button id="resetView">reset view</button>
+    </div>
+    <div class="row key">Show the frame of chart:
+      <label><input type="checkbox" class="fr" value="x"><span style="background:var(--ux)"></span>U<sub>x</sub></label>
+      <label><input type="checkbox" class="fr" value="y"><span style="background:var(--uy)"></span>U<sub>y</sub></label>
+      <label><input type="checkbox" class="fr" value="z" checked><span style="background:var(--uz)"></span>U<sub>z</sub></label>
+      <label><input type="checkbox" class="fr" value="N"><span style="background:var(--un)"></span>U<sub>N</sub></label>
+      <label><input type="checkbox" class="fr" value="S"><span style="background:var(--us)"></span>U<sub>S</sub></label>
+    </div>
+    <div class="note">A shown frame is drawn at n (first vector solid, second dashed), together with the boundary of its chart (the great circle n<sub>k</sub> = 0, or the excluded pole).</div>
+    <div class="mono" id="state3d"></div>
+  </div>
+
+  <!-- Type 1 -->
+  <div class="card" id="col1">
+    <h2>1. Three charts U<sub>x</sub>, U<sub>y</sub>, U<sub>z</sub></h2>
+    <div id="panels1"></div>
+    <div class="mono" id="trans1"></div>
+  </div>
+
+  <!-- Type 2 -->
+  <div class="card" id="col2">
+    <h2>2. Two stereographic charts U<sub>N</sub>, U<sub>S</sub></h2>
+    <div id="panels2"></div>
+    <div class="mono" id="trans2"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------- vector utilities ----------
+const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const add = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const mul = (a, s) => [a[0]*s, a[1]*s, a[2]*s];
+const norm = a => Math.hypot(a[0], a[1], a[2]);
+const unit = a => mul(a, 1 / norm(a));
+const E = [[1,0,0],[0,1,0],[0,0,1]];
+const D2R = Math.PI / 180;
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const COL = { blue: css('--blue'), red: css('--red'), x: css('--ux'), y: css('--uy'), z: css('--uz'), N: css('--un'), S: css('--us') };
+
+function fmt(x, d = 3) {
+  if (!isFinite(x)) return '  ∞  ';
+  if (Math.abs(x) >= 1000) return x.toExponential(1);
+  const s = x.toFixed(d);
+  return (x >= 0 ? ' ' : '') + (s === '-0.000' ? ' 0.000' : s);
+}
+const fmtM = (M, d = 3) => `⎡${fmt(M[0][0], d)} ${fmt(M[0][1], d)}⎤\n⎣${fmt(M[1][0], d)} ${fmt(M[1][1], d)}⎦`;
+const det2 = M => M[0][0]*M[1][1] - M[0][1]*M[1][0];
+const mm = (A, B) => [[A[0][0]*B[0][0]+A[0][1]*B[1][0], A[0][0]*B[0][1]+A[0][1]*B[1][1]],
+                      [A[1][0]*B[0][0]+A[1][1]*B[1][0], A[1][0]*B[0][1]+A[1][1]*B[1][1]]];
+
+// components of a tangent vector v in a frame (F1, F2) of the tangent plane: v = c1 F1 + c2 F2
+function comps(v, F) {
+  const g11 = dot(F[0], F[0]), g12 = dot(F[0], F[1]), g22 = dot(F[1], F[1]);
+  const b1 = dot(F[0], v), b2 = dot(F[1], v);
+  const dt = g11*g22 - g12*g12;
+  return [(g22*b1 - g12*b2) / dt, (g11*b2 - g12*b1) / dt];
+}
+
+// ---------- the state ----------
+const S = { alpha: 35, beta: 55, gamma: 20, len: 0.8, so2: false, frames: new Set(['z']), az: 110*D2R, el: 18*D2R };
+
+function geometry() {
+  const a = S.alpha*D2R, b = S.beta*D2R, g = S.gamma*D2R;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+  const n = [sb*ca, sb*sa, cb];
+  const v = mul([ca*cb*cg - sa*sg, sa*cb*cg + ca*sg, -sb*cg], S.len);
+  const u1 = [cb*ca, cb*sa, -sb], u2 = [-sa, ca, 0];   // orthonormal basis of the tangent plane (d/dβ, d/dα directions)
+  return { n, v, u1, u2 };
+}
+
+// ---------- charts ----------
+const EPS = 1e-6;
+// type 1: chart k keeps components i = k+1, j = k+2 (cyclic)
+function type1(k, key) {
+  const i = (k + 1) % 3, j = (k + 2) % 3, nm = 'xyz';
+  return {
+    key, type: 1, color: COL[key], range: 1.8,
+    title: `U<sub>${nm[k]}</sub> = {n<sub>${nm[k]}</sub> ≠ 0}: keep (v<sub>${nm[i]}</sub>, v<sub>${nm[j]}</sub>)`,
+    axes: [`n${nm[i]}, v${nm[i]}`, `n${nm[j]}, v${nm[j]}`],
+    compNames: [`v${nm[i]}`, `v${nm[j]}`],
+    valid: n => Math.abs(n[k]) > EPS,
+    near: n => Math.abs(n[k]) < 0.08,
+    base: n => [n[i], n[j]],
+    capText: n => `cap n${nm[k]} ${n[k] >= 0 ? '>' : '<'} 0`,
+    rawFrame: n => [sub(E[i], mul(E[k], n[i] / n[k])), sub(E[j], mul(E[k], n[j] / n[k]))],
+    // SO(2) gauge: e1 = (ê_j × n)/|ê_j × n|, e2 = n × e1 (for U_z: e1 ∝ ŷ × n)
+    orthoFrame: n => { const e1 = unit(cross(E[j], n)); return [e1, cross(n, e1)]; },
+    boundary: k,
+  };
+}
+// type 2: stereographic. N: ζ = (nx + i ny)/(1 + nz); S: ζ = (nx − i ny)/(1 − nz). σ = +1 for N, −1 for S.
+function type2(sig, key) {
+  const name = sig > 0 ? 'N' : 'S';
+  return {
+    key, type: 2, color: COL[key], range: 1.8,
+    title: sig > 0 ? 'U<sub>N</sub> = S² \\ {S}: ζ<sub>N</sub> = (n<sub>x</sub>+in<sub>y</sub>)/(1+n<sub>z</sub>), w<sub>N</sub> = dζ<sub>N</sub>(v)'
+                   : 'U<sub>S</sub> = S² \\ {N}: ζ<sub>S</sub> = (n<sub>x</sub>−in<sub>y</sub>)/(1−n<sub>z</sub>), w<sub>S</sub> = dζ<sub>S</sub>(v)',
+    axes: [`Re ζ${name}, Re w`, `Im ζ${name}, Im w`],
+    compNames: [`Re w${name}`, `Im w${name}`],
+    valid: n => 1 + sig*n[2] > EPS,
+    near: n => 1 + sig*n[2] < 0.05,
+    base: n => [n[0] / (1 + sig*n[2]), sig*n[1] / (1 + sig*n[2])],
+    capText: () => '',
+    rawFrame: n => {
+      const [a, b] = [n[0] / (1 + sig*n[2]), sig*n[1] / (1 + sig*n[2])];
+      const D = (1 + a*a + b*b) ** 2;
+      // ∂n/∂a, ∂n/∂b for N; for S the y and z components change sign (rotation by π about the x-axis)
+      const fa = [2*(1 - a*a + b*b) / D, sig*(-4*a*b) / D, sig*(-4*a) / D];
+      const fb = [-4*a*b / D, sig*2*(1 + a*a - b*b) / D, sig*(-4*b) / D];
+      return [fa, fb];
+    },
+    orthoFrame: function (n) { const F = this.rawFrame(n); return [unit(F[0]), unit(F[1])]; },
+    pole: [0, 0, -sig],
+  };
+}
+const CH = { x: type1(0, 'x'), y: type1(1, 'y'), z: type1(2, 'z'), N: type2(1, 'N'), S: type2(-1, 'S') };
+const frameOf = (c, n) => S.so2 ? c.orthoFrame(n) : c.rawFrame(n);
+// transition from chart b to chart a: components in a = M · components in b
+const transition = (a, b, n) => { const Fa = frameOf(a, n), Fb = frameOf(b, n); const c1 = comps(Fb[0], Fa), c2 = comps(Fb[1], Fa); return [[c1[0], c2[0]], [c1[1], c2[1]]]; };
+
+// ---------- 3D view ----------
+const view = document.getElementById('view'), vctx = view.getContext('2d');
+function cam() {
+  const ca = Math.cos(S.az), sa = Math.sin(S.az), ce = Math.cos(S.el), se = Math.sin(S.el);
+  return { d: [ce*ca, ce*sa, se], r: [-sa, ca, 0], u: [-se*ca, -se*sa, ce] };
+}
+function proj(p, C) {
+  const W = view.width, R = W * 0.33;
+  return [W/2 + R*dot(p, C.r), W/2 - R*dot(p, C.u), dot(p, C.d)];
+}
+function polyline3(ctx, pts, C, style, width, dash, depthSel) {
+  ctx.save(); ctx.strokeStyle = style; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+  ctx.beginPath(); let pen = false;
+  for (const p of pts) {
+    const q = proj(p, C);
+    const ok = depthSel === undefined || (depthSel > 0 ? q[2] >= -1e-9 : q[2] < 1e-9);
+    if (!ok) { pen = false; continue; }
+    if (pen) ctx.lineTo(q[0], q[1]); else { ctx.moveTo(q[0], q[1]); pen = true; }
+  }
+  ctx.stroke(); ctx.restore();
+}
+function arrow3(ctx, from, vec, C, color, width, dashed, label) {
+  const p = proj(from, C), q = proj(add(from, vec), C);
+  ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width;
+  ctx.setLineDash(dashed ? [6, 4] : []);
+  ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+  ctx.setLineDash([]);
+  const ang = Math.atan2(q[1] - p[1], q[0] - p[0]), L = Math.hypot(q[0]-p[0], q[1]-p[1]);
+  const h = Math.min(12, 0.4*L + 2);
+  if (L > 1) {
+    ctx.beginPath(); ctx.moveTo(q[0], q[1]);
+    ctx.lineTo(q[0] - h*Math.cos(ang - 0.35), q[1] - h*Math.sin(ang - 0.35));
+    ctx.lineTo(q[0] - h*Math.cos(ang + 0.35), q[1] - h*Math.sin(ang + 0.35));
+    ctx.closePath(); ctx.fill();
+  }
+  if (label) { ctx.font = '13px sans-serif'; ctx.fillText(label, q[0] + 5*Math.cos(ang) + 3, q[1] + 5*Math.sin(ang) + 4); }
+  ctx.restore();
+}
+function circle3(center, a, b, r, N = 120) { const pts = []; for (let t = 0; t <= N; t++) { const s = 2*Math.PI*t/N; pts.push(add(center, add(mul(a, r*Math.cos(s)), mul(b, r*Math.sin(s))))); } return pts; }
+
+function draw3D(G) {
+  const C = cam(), ctx = vctx, W = view.width, R = W*0.33;
+  ctx.clearRect(0, 0, W, W);
+  // grid: latitudes and meridians
+  const grid = [];
+  for (let lat = -60; lat <= 60; lat += 30) { const z = Math.sin(lat*D2R), r = Math.cos(lat*D2R); grid.push(circle3([0,0,z], E[0], E[1], r)); }
+  for (let lon = 0; lon < 180; lon += 30) { const c = Math.cos(lon*D2R), s = Math.sin(lon*D2R); grid.push(circle3([0,0,0], [c, s, 0], E[2], 1)); }
+  for (const g of grid) polyline3(ctx, g, C, 'rgba(100,100,120,0.18)', 1, [3, 3], -1);
+  // chart boundaries, back half
+  for (const k of S.frames) { const c = CH[k]; if (c.type === 1) polyline3(ctx, circle3([0,0,0], E[(c.boundary+1)%3], E[(c.boundary+2)%3], 1), C, c.color, 1.5, [5, 4], -1); }
+  // sphere, semi-transparent
+  const grad = ctx.createRadialGradient(W/2 - 0.35*R, W/2 - 0.4*R, 0.1*R, W/2, W/2, R);
+  grad.addColorStop(0, 'rgba(235,240,250,0.55)'); grad.addColorStop(1, 'rgba(160,175,205,0.45)');
+  ctx.beginPath(); ctx.arc(W/2, W/2, R, 0, 2*Math.PI); ctx.fillStyle = grad; ctx.fill();
+  ctx.strokeStyle = 'rgba(80,90,120,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+  for (const g of grid) polyline3(ctx, g, C, 'rgba(70,80,110,0.35)', 1, [], 1);
+  for (const k of S.frames) { const c = CH[k]; if (c.type === 1) polyline3(ctx, circle3([0,0,0], E[(c.boundary+1)%3], E[(c.boundary+2)%3], 1), C, c.color, 2.2, [], 1); }
+  // axes
+  const axn = ['x', 'y', 'z'];
+  for (let a = 0; a < 3; a++) {
+    polyline3(ctx, [mul(E[a], 1), mul(E[a], 1.35)], C, '#555', 1.2);
+    polyline3(ctx, [mul(E[a], -1.35), mul(E[a], -1)], C, '#aaa', 1, [2, 3]);
+    const q = proj(mul(E[a], 1.45), C); ctx.fillStyle = '#333'; ctx.font = 'italic 15px serif'; ctx.fillText(axn[a], q[0] - 4, q[1] + 5);
+  }
+  // excluded poles of shown stereographic charts
+  for (const k of S.frames) { const c = CH[k]; if (c.type === 2) { const q = proj(c.pole, C); ctx.beginPath(); ctx.arc(q[0], q[1], 6, 0, 2*Math.PI); ctx.strokeStyle = c.color; ctx.lineWidth = 2.5; ctx.stroke(); ctx.beginPath(); ctx.moveTo(q[0]-5, q[1]-5); ctx.lineTo(q[0]+5, q[1]+5); ctx.moveTo(q[0]+5, q[1]-5); ctx.lineTo(q[0]-5, q[1]+5); ctx.stroke(); } }
+  // tangent plane, semi-transparent
+  const { n, v, u1, u2 } = G, s = 0.6;
+  const corners = [add(n, add(mul(u1, s), mul(u2, s))), add(n, add(mul(u1, -s), mul(u2, s))), add(n, add(mul(u1, -s), mul(u2, -s))), add(n, add(mul(u1, s), mul(u2, -s)))].map(p => proj(p, C));
+  ctx.beginPath(); corners.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
+  ctx.fillStyle = dot(n, C.d) >= 0 ? 'rgba(250,215,120,0.32)' : 'rgba(250,215,120,0.18)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(170,120,20,0.7)'; ctx.lineWidth = 1; ctx.stroke();
+  if (S.len > 0) polyline3(ctx, circle3(n, u1, u2, S.len), C, 'rgba(220,38,38,0.35)', 1, [4, 3]);
+  // frames
+  for (const k of S.frames) {
+    const c = CH[k]; if (!c.valid(n)) continue;
+    let F = frameOf(c, n).map(f => { const l = norm(f); return l > 2.2 ? mul(f, 2.2 / l) : f; });
+    arrow3(ctx, n, F[0], C, c.color, 2.2, false, '');
+    arrow3(ctx, n, F[1], C, c.color, 2.2, true, '');
+  }
+  // vector and base point
+  if (S.len > 0) arrow3(ctx, n, v, C, COL.red, 3, false, 'v');
+  const q = proj(n, C); ctx.beginPath(); ctx.arc(q[0], q[1], 5.5, 0, 2*Math.PI); ctx.fillStyle = COL.blue; ctx.fill();
+  ctx.fillStyle = COL.blue; ctx.font = 'bold 14px sans-serif'; ctx.fillText('n', q[0] - 16, q[1] - 6);
+}
+
+// ---------- chart panels ----------
+function makePanel(c, host) {
+  const div = document.createElement('div'); div.className = 'panel'; div.style.borderLeftColor = c.color;
+  div.innerHTML = `<h3>${c.title}</h3><canvas width="460" height="460"></canvas><div class="mono"></div>`;
+  host.appendChild(div);
+  c.div = div; c.cv = div.querySelector('canvas'); c.txt = div.querySelector('.mono');
+}
+['x', 'y', 'z'].forEach(k => makePanel(CH[k], document.getElementById('panels1')));
+['N', 'S'].forEach(k => makePanel(CH[k], document.getElementById('panels2')));
+
+function drawPanel(c, G) {
+  const ctx = c.cv.getContext('2d'), W = c.cv.width, sc = W / 2 / c.range, o = W / 2;
+  const X = p => o + sc*p[0], Y = p => o - sc*p[1];
+  ctx.clearRect(0, 0, W, W);
+  // the fibre R² of the chart: grid with unit spacing, axes through the origin
+  ctx.strokeStyle = '#eee'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let k = -Math.floor(c.range); k <= Math.floor(c.range); k++) { if (!k) continue; ctx.moveTo(X([k, 0]), 0); ctx.lineTo(X([k, 0]), W); ctx.moveTo(0, Y([0, k])); ctx.lineTo(W, Y([0, k])); }
+  ctx.stroke();
+  ctx.strokeStyle = c.color; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(8, o); ctx.lineTo(W - 8, o); ctx.moveTo(o, 8); ctx.lineTo(o, W - 8); ctx.stroke();
+  // Euclidean circle of radius ℓ, for comparison with the dashed image of the length-ℓ vectors
+  if (S.len > 0) { ctx.beginPath(); ctx.arc(o, o, sc*S.len, 0, 2*Math.PI); ctx.strokeStyle = 'rgba(120,120,120,0.35)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+  ctx.fillStyle = '#555'; ctx.font = '20px sans-serif';
+  const ax = S.so2 ? ['v·e₁', 'v·e₂'] : c.compNames;
+  ctx.fillText(ax[0], W - 10 - ctx.measureText(ax[0]).width, o - 10);
+  ctx.fillText(ax[1], o + 10, 24);
+  ctx.fillStyle = '#888'; ctx.font = '16px sans-serif'; ctx.fillText('1', X([1, 0]) - 4, o + 20);
+
+  const { n, v, u1, u2 } = G;
+  const lines = [];
+  if (!c.valid(n)) {
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(0, 0, W, W);
+    ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 26px sans-serif'; ctx.fillText('n is not in this chart', 70, o);
+    c.txt.innerHTML = '<span class="bad">n ∉ chart</span>';
+    c.div.classList.toggle('so2', S.so2);
+    return;
+  }
+  const F = frameOf(c, n), b = c.base(n), w = comps(v, F);
+  // image of the circle of tangent vectors of length ℓ
+  if (S.len > 0) {
+    ctx.beginPath();
+    for (let t = 0; t <= 120; t++) { const s = 2*Math.PI*t/120; const cc = comps(add(mul(u1, S.len*Math.cos(s)), mul(u2, S.len*Math.sin(s))), F); const P = cc; t ? ctx.lineTo(X(P), Y(P)) : ctx.moveTo(X(P), Y(P)); }
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = 'rgba(220,38,38,0.5)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+    // the vector
+    const P = w, O = [0, 0];
+    ctx.strokeStyle = COL.red; ctx.fillStyle = COL.red; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(X(O), Y(O)); ctx.lineTo(X(P), Y(P)); ctx.stroke();
+    const ang = Math.atan2(Y(P) - Y(O), X(P) - X(O)), L = Math.hypot(X(P) - X(O), Y(P) - Y(O)), h = Math.min(20, 0.4*L + 2);
+    if (L > 2) { ctx.beginPath(); ctx.moveTo(X(P), Y(P)); ctx.lineTo(X(P) - h*Math.cos(ang - 0.35), Y(P) - h*Math.sin(ang - 0.35)); ctx.lineTo(X(P) - h*Math.cos(ang + 0.35), Y(P) - h*Math.sin(ang + 0.35)); ctx.closePath(); ctx.fill(); }
+  }
+  if (c.near(n)) { ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('n near the edge of the chart', 12, W - 14); }
+
+  lines.push(`base   (${fmt(b[0])}, ${fmt(b[1])})  ${c.type === 1 ? c.capText(n) : ''}`);
+  if (S.so2) {
+    lines.push(`fibre  (v·e₁, v·e₂) = (${fmt(w[0])}, ${fmt(w[1])}),  |·| = ${fmt(Math.hypot(w[0], w[1]))}`);
+    const h = transitionRawToOrtho(c, n);
+    lines.push(`gauge transformation h (raw → orthonormal), det = ${fmt(det2(h))}`);
+    lines.push(fmtM(h));
+  } else {
+    lines.push(`fibre  (${c.compNames[0]}, ${c.compNames[1]}) = (${fmt(w[0])}, ${fmt(w[1])})`);
+    const g11 = dot(F[0], F[0]), g12 = dot(F[0], F[1]), g22 = dot(F[1], F[1]);
+    lines.push(`frame: |f₁| = ${fmt(Math.sqrt(g11))}, |f₂| = ${fmt(Math.sqrt(g22))}, f₁·f₂ = ${fmt(g12)}`);
+    lines.push(`orientation (f₁×f₂)·n ${dot(cross(F[0], F[1]), n) > 0 ? '> 0 (positive)' : '< 0 (reversed)'}`);
+  }
+  c.txt.textContent = lines.join('\n');
+  c.div.classList.toggle('so2', S.so2);
+}
+function transitionRawToOrtho(c, n) {
+  const Fr = c.rawFrame(n), Fo = c.orthoFrame(n);
+  const c1 = comps(Fr[0], Fo), c2 = comps(Fr[1], Fo);
+  return [[c1[0], c2[0]], [c1[1], c2[1]]];
+}
+
+function transitionsText(G) {
+  const n = G.n, out1 = [], out2 = [];
+  const pairs = [['x', 'z', 'g_xz  (U_z → U_x)'], ['y', 'x', 'g_yx  (U_x → U_y)'], ['z', 'y', 'g_zy  (U_y → U_z)']];
+  out1.push(S.so2 ? 'Transition functions (now in SO(2)):' : 'Transition functions (in GL(2,R)):');
+  const Ms = {};
+  for (const [a, b, name] of pairs) {
+    if (!(CH[a].valid(n) && CH[b].valid(n))) { out1.push(`${name}: n not in the overlap`); continue; }
+    const M = transition(CH[a], CH[b], n); Ms[a + b] = M;
+    if (S.so2) {
+      // M is the matrix of v ↦ e^{−iθ} v, so θ = −arg
+      const th = -Math.atan2(M[1][0], M[0][0]);
+      // formula: e^{iθ_ab} = (−n_j n_k + i n_i)/…, cyclic in (a = i, b = k)
+      const ia = 'xyz'.indexOf(a), ib = 'xyz'.indexOf(b), j = 3 - ia - ib;
+      const thF = Math.atan2(n[ia], -n[j]*n[ib]);
+      out1.push(`${name}: θ = ${fmt(th/D2R, 1)}°  (formula ${fmt(thF/D2R, 1)}°)`);
+    } else {
+      out1.push(`${name}: det = ${fmt(det2(M))}`);
+    }
+    out1.push(fmtM(M));
+  }
+  if (Ms.xz && Ms.yx && Ms.zy) { const P = mm(Ms.zy, mm(Ms.yx, Ms.xz)); out1.push('cocycle  g_zy g_yx g_xz ='); out1.push(fmtM(P)); }
+  document.getElementById('trans1').textContent = out1.join('\n');
+
+  out2.push(S.so2 ? 'Transition function (now in SO(2)):' : 'Transition function (in C* = R₊ × SO(2)):');
+  if (CH.N.valid(n) && CH.S.valid(n)) {
+    const M = transition(CH.S, CH.N, n);
+    const re = M[0][0], im = M[1][0], zN = CH.N.base(n), phi = Math.atan2(zN[1], zN[0]);
+    const r2 = zN[0]*zN[0] + zN[1]*zN[1];
+    out2.push(`U_N → U_S : multiplication by ${fmt(re)} ${im < 0 ? '−' : '+'} ${fmt(Math.abs(im)).trim()} i`);
+    out2.push(`  modulus ${fmt(Math.hypot(re, im))},  argument ${fmt(Math.atan2(im, re)/D2R, 1)}°`);
+    out2.push(fmtM(M));
+    if (S.so2) out2.push(`formula −ζ̄_N/ζ_N = −e^{−2iφ},  φ = ${fmt(phi/D2R, 1)}°`);
+    else {
+      // −1/ζ² = −ζ̄²/|ζ|⁴
+      const fr = -(zN[0]*zN[0] - zN[1]*zN[1]) / (r2*r2), fi = 2*zN[0]*zN[1] / (r2*r2);
+      out2.push(`formula −1/ζ_N² = ${fmt(fr)} ${fi < 0 ? '−' : '+'} ${fmt(Math.abs(fi)).trim()} i`);
+    }
+    out2.push('Press “α: go around” with β = 90°: the argument');
+    out2.push('turns twice around while n goes once around the equator.');
+  } else out2.push('n is a pole: not in the overlap U_N ∩ U_S');
+  document.getElementById('trans2').textContent = out2.join('\n');
+}
+
+// ---------- wiring ----------
+const ids = ['alpha', 'beta', 'gamma', 'len'];
+function syncOutputs() {
+  for (const k of ids) { document.getElementById(k).value = S[k]; document.getElementById(k + 'O').textContent = k === 'len' ? S[k].toFixed(2) : S[k].toFixed(1) + '°'; }
+}
+function render() {
+  syncOutputs();
+  const G = geometry();
+  draw3D(G);
+  for (const k in CH) drawPanel(CH[k], G);
+  transitionsText(G);
+  document.getElementById('state3d').textContent =
+    `n = (${fmt(G.n[0])}, ${fmt(G.n[1])}, ${fmt(G.n[2])})\nv = (${fmt(G.v[0])}, ${fmt(G.v[1])}, ${fmt(G.v[2])}),  n·v = ${fmt(dot(G.n, G.v))}`;
+}
+for (const k of ids) document.getElementById(k).addEventListener('input', e => { S[k] = parseFloat(e.target.value); render(); });
+document.getElementById('so2').addEventListener('change', e => { S.so2 = e.target.checked; render(); });
+document.querySelectorAll('.fr').forEach(cb => cb.addEventListener('change', e => { e.target.checked ? S.frames.add(e.target.value) : S.frames.delete(e.target.value); render(); }));
+
+let play = null;
+function toggle(which, btn, label) {
+  if (play === which) { play = null; } else { play = which; }
+  document.getElementById('playA').textContent = (play === 'alpha' ? '■ ' : '▶ ') + 'α: go around';
+  document.getElementById('playG').textContent = (play === 'gamma' ? '■ ' : '▶ ') + 'γ: turn v';
+  if (play) requestAnimationFrame(tick);
+}
+function tick() { if (!play) return; S[play] = (S[play] + 0.6) % 360; render(); requestAnimationFrame(tick); }
+document.getElementById('playA').addEventListener('click', () => toggle('alpha'));
+document.getElementById('playG').addEventListener('click', () => toggle('gamma'));
+document.getElementById('resetView').addEventListener('click', () => { S.az = 110*D2R; S.el = 18*D2R; render(); });
+
+let drag = null;
+view.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, S.az, S.el]; view.setPointerCapture(e.pointerId); view.style.cursor = 'grabbing'; });
+view.addEventListener('pointermove', e => {
+  if (!drag) return;
+  S.az = drag[2] - (e.clientX - drag[0]) * 0.01;
+  S.el = Math.max(-1.5, Math.min(1.5, drag[3] + (e.clientY - drag[1]) * 0.01));
+  render();
+});
+view.addEventListener('pointerup', () => { drag = null; view.style.cursor = 'grab'; });
+
+render();
+</script>
+</body>
+</html>
